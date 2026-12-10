@@ -1,0 +1,19 @@
+{
+  "name": "margin",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Margin: your textbook with an AI tutor in the margin. Built for Ryze Hacks 2026.",
+  "scripts": {
+    "dev": "vite --port 5212",
+    "build": "vite build",
+    "preview": "vite preview --port 5212"
+  },
+  "dependencies": {
+    "firebase": "^12.0.0",
+    "jose": "^6.0.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}
