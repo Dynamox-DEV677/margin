@@ -1225,14 +1225,74 @@ function renderBooks() {
   const v = R.views.books;
   const fTitle = h('input', { class: 'input', id: 'book-title', maxlength: 60, placeholder: 'e.g. Motion' });
   const fSub = h('select', { class: 'input', id: 'book-subject' }, ['Science', 'Maths', 'Social Science', 'English', 'Other'].map(s => h('option', { text: s, value: s })));
-  const fText = h('textarea', { class: 'input', id: 'book-text', style: 'min-height:220px;font-family:var(--book)', maxlength: 60000,
-    placeholder: 'Paste the chapter here.\n\nStart a line with # for a heading. A line with --- starts a new page.' });
+  const fText = h('textarea', { class: 'input', id: 'book-text', style: 'min-height:220px;font-family:var(--book)', maxlength: 300000,
+    placeholder: 'Paste the chapter here, or upload a PDF above.\n\nStart a line with # for a heading. A line with --- starts a new page.' });
   const msg = h('p', { class: 'status-line', role: 'status' });
   const own = S.order.filter(id => S.books[id].own);
+  // PDF: pull the words out (pictures are left behind) and drop them in the text box to check before adding.
+  // A long PDF (a whole textbook) first asks which chapter or pages to read.
+  const fPdf = h('input', { type: 'file', id: 'book-pdf', accept: 'application/pdf,.pdf', class: 'sr' });
+  const pdfBtn = h('button', { type: 'button', class: 'btn', text: 'Upload a PDF', onclick: () => fPdf.click() });
+  const picker = h('div', { class: 'model', hidden: true });
+  let pdf = null;
+  const readPdf = async (from, to, title) => {
+    pdfBtn.disabled = true;
+    picker.querySelectorAll('button,select,input').forEach(x => (x.disabled = true));
+    try {
+      const { MAX_PAGES } = await import('./pdf.js');
+      const r = await pdf.read(from, to, (n, t) => { msg.textContent = `Reading page ${n} of ${t}…`; });
+      fText.value = r.text.slice(0, 300000);
+      if (title) fTitle.value = title.slice(0, 60);
+      const cut = to - from + 1 > MAX_PAGES ? ` Only ${MAX_PAGES} pages fit at a time, so it stopped at page ${r.to}.` : '';
+      msg.textContent = `Read pages ${r.from} to ${r.to}: words only, pictures left out.${cut}${r.text.length > 300000 ? ' The text was cut to fit.' : ''} Check the text below, then press Add book.`;
+      fText.focus({ preventScroll: true });
+      fText.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
+    } catch (e) { msg.textContent = '✕ ' + (e?.message || 'Those pages could not be read.'); }
+    finally { pdfBtn.disabled = false; picker.querySelectorAll('button,select,input').forEach(x => (x.disabled = false)); }
+  };
+  fPdf.addEventListener('change', async () => {
+    const file = fPdf.files?.[0];
+    fPdf.value = '';
+    if (!file) return;
+    if (file.size > 100 * 1024 * 1024) { msg.textContent = '✕ That PDF is over 100 MB. Try a smaller file.'; return; }
+    pdf?.close(); pdf = null;
+    picker.hidden = true;
+    pdfBtn.disabled = true;
+    msg.textContent = 'Opening the PDF…';
+    const name = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+    try {
+      const { openPdf } = await import('./pdf.js');
+      pdf = await openPdf(file);
+    } catch (e) { msg.textContent = '✕ ' + (e?.message || 'That PDF could not be read.'); pdfBtn.disabled = false; return; }
+    pdfBtn.disabled = false;
+    if (!fTitle.value.trim()) fTitle.value = name.slice(0, 60);
+    if (pdf.pages <= 30) { readPdf(1, pdf.pages); return; }
+    // long PDF: pick a chapter (from the PDF's bookmarks) or a page range
+    const from = h('input', { class: 'input', type: 'number', id: 'pdf-from', min: 1, max: pdf.pages, value: '1', style: 'width:90px' });
+    const to = h('input', { class: 'input', type: 'number', id: 'pdf-to', min: 1, max: pdf.pages, value: String(Math.min(pdf.pages, 20)), style: 'width:90px' });
+    const chap = pdf.chapters.length ? h('select', { class: 'input', id: 'pdf-chapter', onchange: () => {
+      const c = pdf.chapters[+chap.value];
+      if (c) { from.value = c.from; to.value = c.to; }
+    } }, h('option', { value: '', text: 'Choose a chapter…' }), pdf.chapters.map((c, i) => h('option', { value: String(i), text: `${c.title} (pages ${c.from}–${c.to})` }))) : null;
+    picker.replaceChildren(...[
+      h('p', { class: 'eyebrow', text: `This PDF has ${pdf.pages} pages` }),
+      h('p', { style: 'margin:0', text: pdf.chapters.length ? 'Pick the chapter you are studying, or type the pages.' : 'Type the pages of the chapter you are studying.' }),
+      chap ? h('div', { class: 'field' }, h('label', { for: 'pdf-chapter', text: 'Chapter' }), chap) : null,
+      h('div', { class: 'row' }, h('label', { for: 'pdf-from', class: 'small', text: 'From page' }), from, h('label', { for: 'pdf-to', class: 'small', text: 'to' }), to,
+        h('button', { type: 'button', class: 'btn fill sm', text: 'Read these pages', onclick: () => {
+          const f = +from.value, t = +to.value;
+          if (!(f >= 1 && t >= f && t <= pdf.pages)) { msg.textContent = `✕ Pages go from 1 to ${pdf.pages}, and "to" can't be before "from".`; return; }
+          const c = chap && pdf.chapters[+chap.value];
+          readPdf(f, t, c && c.from === f && c.to === t ? c.title : null);
+        } }))].filter(Boolean));
+    picker.hidden = false;
+    msg.textContent = '';
+    (chap || from).focus();
+  });
   v.replaceChildren(h('div', { class: 'col-wide' },
     h('p', { class: 'eyebrow', text: 'Your books' }),
     h('h1', { class: 'display', text: 'Bring your own chapter.' }),
-    h('p', { class: 'mute', text: 'Paste a chapter from your notes or textbook. The tutor can explain its lines, teach its pages and set questions from it, the same as the sample books.' }),
+    h('p', { class: 'mute', text: 'Upload your textbook as a PDF, or paste a chapter. The tutor can explain its lines, teach its pages and set questions from it, the same as the sample books.' }),
     h('div', { class: 'block earlier', style: 'padding:6px 16px' },
       S.order.map(id => { const b = S.books[id]; return h('div', { class: 'r' },
         h('span', { class: 't', text: b.own ? b.title : `${b.subject} · ${b.chapter} · ${b.title}` }),
@@ -1252,7 +1312,7 @@ function renderBooks() {
       if (!title) { msg.textContent = '✕ Give the book a title.'; fTitle.focus(); return; }
       if (words(text) < 30) { msg.textContent = '✕ Paste at least a few sentences (30 words or more).'; fText.focus(); return; }
       if (own.length >= 10) { msg.textContent = '✕ You can keep 10 books. Remove one first.'; return; }
-      const raw = { id: 'u' + uid(), title, subject: fSub.value, text: text.slice(0, 60000), createdAt: Date.now() };
+      const raw = { id: 'u' + uid(), title, subject: fSub.value, text: text.slice(0, 300000), createdAt: Date.now() };
       const b = addOwnBook(raw);
       if (!b) { msg.textContent = '✕ That text did not turn into pages. Try adding blank lines between paragraphs.'; return; }
       fb.saveOwnBook(raw);
@@ -1261,6 +1321,8 @@ function renderBooks() {
       location.hash = 'reader';
     } },
       h('p', { class: 'eyebrow', text: 'Add a book' }),
+      h('div', { class: 'row' }, pdfBtn, fPdf, h('span', { class: 'small', text: 'Reads the words, leaves out the pictures' })),
+      picker,
       h('div', { class: 'field' }, h('label', { for: 'book-title', text: 'Title' }), fTitle),
       h('div', { class: 'field' }, h('label', { for: 'book-subject', text: 'Subject' }), fSub),
       h('div', { class: 'field' }, h('label', { for: 'book-text', text: 'Chapter text' }), fText),

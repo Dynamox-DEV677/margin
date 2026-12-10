@@ -10,7 +10,7 @@ A Class 9 student opens their textbook in Margin and:
 - **Solves maths one step at a time.** Try the first move yourself, take a hint, or reveal the working step by step. Typed answers are checked.
 - **Sees what matters.** The analyzer sums up each page, lists key ideas and words to know, and predicts likely exam questions.
 - **Asks for practice in their own words** ("quiz me on this topic", "5 questions on finding solutions", "quiz me on my highlights"). Sets are marked instantly; written answers are marked by the AI with feedback.
-- **Brings their own chapter.** Paste any chapter and every feature works on it.
+- **Brings their own book.** Upload a textbook PDF (pick the chapter or pages) or paste a chapter. Margin reads the words line by line and leaves the pictures and captions out, then every feature works on it.
 
 Highlights, practice sets and your own books are saved to your account (Firebase). Only you can read your data.
 
@@ -18,7 +18,7 @@ Highlights, practice sets and your own books are saved to your account (Firebase
 
 | Part | What |
 |---|---|
-| Front end | Vite + plain JavaScript (`src/`). No framework. Black-and-white, line-block design. |
+| Front end | Vite + plain JavaScript (`src/`). No framework. Black-and-white, line-block design. PDFs are read in the browser with pdf.js (`src/pdf.js`), so the file never leaves the device. |
 | Login | Firebase Authentication: Google, email + password, or try as a guest. |
 | Saved work | Cloud Firestore, one private tree per student (`firestore.rules`). |
 | AI | One Vercel function, `api/ask.js`, relays to Groq (`openai/gpt-oss-120b`, falling back to smaller models when busy). The key never reaches the browser. Every request must carry a valid Firebase ID token, and each student is rate-limited. |
