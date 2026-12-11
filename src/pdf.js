@@ -76,6 +76,17 @@ function pageRows(items, width) {
   }
   if (!words.length) return [];
 
+  // Drop caps: a big first letter drawn on its own ("Q" + "uestions"). Glue it to the word it starts.
+  const sizes = words.map(w => w.size).sort((a, b) => a - b);
+  const median = sizes[Math.floor(sizes.length / 2)];
+  for (const cap of words.filter(w => /^[A-Z]$/.test(w.s.trim()) && w.size >= median * 1.6)) {
+    const next = words
+      .filter(w => w !== cap && /^[a-z]/.test(w.s) && w.x >= cap.x + cap.w - 2 && w.x <= cap.x + cap.w + cap.size && Math.abs(w.y - cap.y) <= cap.size)
+      .sort((a, b) => Math.abs(a.y - cap.y) - Math.abs(b.y - cap.y) || a.x - b.x)[0];
+    if (next) { next.s = cap.s.trim() + next.s; next.x = cap.x; next.w += cap.w; next.sp = cap.sp; cap.s = ''; }
+  }
+  for (let i = words.length - 1; i >= 0; i--) if (!words[i].s) words.splice(i, 1);
+
   // Two-column page? Read the left column fully, then the right one.
   const mid = width / 2;
   const left = words.filter(w => w.x + w.w < mid + 4), right = words.filter(w => w.x > mid - 4), across = words.length - left.length - right.length;
@@ -151,7 +162,8 @@ function rowsToText(rows) {
     const newPara = !prev || gap > lineGap * 1.45 || gap < 0 || Math.abs(r.size - prev.size) > body * 0.15
       || (/[.?!:]$/.test(prev.t) && r.x > prev.x + body * 1.2)       // indented first line
       || /^(\d+\.|[a-z]\)|\(?[ivx]+\)|•|▪|■|–)\s/i.test(r.t);          // list item
-    if (heading) { flush(); out.push('# ' + r.t); return; }
+    // A drop-cap first letter drawn as a picture is missing from the text: put it back on common headings.
+    if (heading) { flush(); out.push('# ' + r.t.replace(/^uestions?\b/, 'Q$&').replace(/^ctivity\b/, 'A$&').replace(/^xercises?\b/, 'E$&').replace(/^hat you have learnt\b/, 'W$&')); return; }
     if (newPara) flush();
     if (para.endsWith('-') && /^[a-z]/.test(r.t)) para = para.slice(0, -1) + r.t;  // join "separa-" + "tion"
     else para += (para ? ' ' : '') + r.t;

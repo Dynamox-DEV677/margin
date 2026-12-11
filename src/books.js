@@ -302,10 +302,11 @@ export const BOOKS = { sci: loadBook(SCIENCE), math: loadBook(MATHS) };
 
 // The book as plain text with ids, for the tutor. Sends the open page and its neighbours only,
 // to keep each request small (Groq's free tier has a per-minute token limit).
-export function bookText(book, pageIdx, spread = 1) {
+// `only` (a list of page indexes) sends exactly those pages instead.
+export function bookText(book, pageIdx, spread = 1, only = null) {
   const out = [`BOOK: ${book.subject} · ${book.chapter ? book.chapter + ': ' : ''}${book.title}`];
   book.pages.forEach((p, i) => {
-    if (Math.abs(i - pageIdx) > spread) return;
+    if (only ? !only.includes(i) : Math.abs(i - pageIdx) > spread) return;
     out.push(`--- Page ${i + 1}: ${p.sec} ${p.title} ---`);
     for (const b of p.blocks) {
       if (b.k === 'h') out.push(`## ${b.t}`);
@@ -322,4 +323,23 @@ export function bookText(book, pageIdx, spread = 1) {
     }
   });
   return out.join('\n');
+}
+
+// Up to `max` pages spread evenly through the book (a different spread each time), so a whole-chapter
+// request on a long uploaded book stays small enough for the AI.
+export function samplePages(book, max = 5) {
+  const n = book.pages.length;
+  if (n <= max) return book.pages.map((_, i) => i);
+  const step = n / max, off = Math.random() * step;
+  return [...new Set(Array.from({ length: max }, (_, k) => Math.min(n - 1, Math.floor(off + k * step))))];
+}
+// Pages whose text mentions the most of the given words (for "quiz me on filtration").
+export function pagesAbout(book, words, max = 4) {
+  const ws = words.map(w => w.toLowerCase()).filter(w => w.length > 3);
+  if (!ws.length) return [];
+  const score = book.pages.map((p, i) => {
+    const t = (p.title + ' ' + p.blocks.map(b => b.t || [...(b.ids || []), ...(b.q || []), ...(b.sol || [])].map(id => book.lines[id].t).join(' ')).join(' ')).toLowerCase();
+    return { i, s: ws.reduce((a, w) => a + (t.split(w).length - 1), 0) };
+  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+  return score.slice(0, max).map(x => x.i).sort((a, b) => a - b);
 }

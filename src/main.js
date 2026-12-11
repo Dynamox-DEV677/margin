@@ -1,5 +1,5 @@
 import './style.css';
-import { BOOKS, bookText, bookFromText } from './books.js';
+import { BOOKS, bookText, bookFromText, samplePages, pagesAbout } from './books.js';
 import { askJson, askStream, errText } from './ai.js';
 import * as fb from './firebase.js';
 import { checkQuestion } from './check.js';
@@ -695,7 +695,7 @@ async function send(text) {
   // 2. likely exam questions (exactly)
   if (/^\s*(?:show me\s+|what are\s+)?(?:the\s+)?likely\s+(?:exam\s+)?questions?\s*[.?!]*\s*$/i.test(text)) { student(text); return predictions(); }
   // 3. practice set
-  if (!contentQ && /\b(quiz|test)\b|\bquestions?\b(?!\s+about)|\bpracti[cs]e\b|\b(?:sums|problems|exercises)\b/i.test(text)) { student(text); return setFromChat(text); }
+  if (!contentQ && /\b(quiz|test)\b|\bquestions?\b(?!\s+about)|\bpracti[cs]e\b|\b(?:sums|problems|exercises)\b|\brevis(e|ion)\b/i.test(text)) { student(text); return setFromChat(text); }
   // 4. teach
   if (/\bteach\b|step by step|walk me through|explain (this|the) page|from the start/i.test(text) && !ctx) { student(text); return teach(); }
   // 5. book example
@@ -1013,34 +1013,45 @@ async function makeSet(text) {
   else if (/science|mixture/i.test(text) && book().isMaths) bookId = 'sci';
   const b = S.books[bookId];
   const sameBook = bookId === S.bookId;
-  const { n, clamped } = parseCount(text);
-  const kind = /likely|\bexam\b|predict|important/i.test(text) ? 'predict' : 'bank';
-  let scope, title, page = sameBook ? S.page : 0, spread = 9;
+  const counted = parseCount(text);
+  const revise = /revis|revision|whole[- ]chapter test|test me on (the )?(whole|everything)/i.test(text);
+  const kind = revise ? 'revise' : /likely|\bexam\b|predict|important/i.test(text) ? 'predict' : 'bank';
+  const n = revise && !/\d/.test(text) ? 8 : counted.n, clamped = counted.clamped;
+  let scope, title, page = sameBook ? S.page : 0, only = null;
   const pm = text.match(/\b(?:page|pg|p\.)\s*(\d+)/i);
   if (/highlight/i.test(text)) {
     const ids = [...S.hl].filter(k => k.startsWith(bookId + ':')).map(k => k.split(':')[1]).filter(id => b.lines[id]);
     if (!ids.length) return { say: 'Highlight a line or two in the book first.' };
+    only = [...new Set(ids.map(id => b.lines[id].page))].slice(0, 5);
+    page = only[0];
     scope = `the ideas in these highlighted lines: ${ids.slice(0, 12).join(', ')}`;
     title = 'My highlights';
   } else if (pm) {
     const k = +pm[1] - 1;
     if (k < 0 || k >= b.pages.length) return { say: `This book has ${plural(b.pages.length, 'page')}, so there is no page ${pm[1]}.` };
-    page = k; spread = 0;
+    page = k; only = [k];
     scope = `page ${k + 1} only`;
-    title = b.own ? b.pages[k].title : b.pages[k].title;
-  } else if (/whole chapter|\bchapter\b|everything|whole book/i.test(text)) {
-    scope = 'the whole book, spread across its pages';
-    title = b.own ? 'Whole book' : `${b.chapter} (whole chapter)`;
+    title = b.pages[k].title;
+  } else if (revise || /whole chapter|\bchapter\b|everything|whole book/i.test(text)) {
+    only = samplePages(b, 5); page = only[0];
+    scope = revise
+      ? `a revision test across the whole chapter: at least one question from each page above, a mix of question types, easier first and harder at the end, the way a school test would ask`
+      : 'the whole book, spread across the pages above';
+    title = revise ? 'Revision test' : b.own ? 'Whole book' : `${b.chapter} (whole chapter)`;
   } else if (/this (topic|page|part|bit)|\bhere\b/i.test(text) || !/\b(on|about)\s+\w/i.test(text)) {
-    page = sameBook ? S.page : 0; spread = 0;
+    page = sameBook ? S.page : 0; only = [page];
     scope = `page ${page + 1} only (the page open in the reader)`;
     title = b.pages[page].title;
   } else {
-    scope = 'the topic the student named. If that topic is not in this book, use the whole book and put a short sentence saying so in "note"';
+    const topic = (text.match(/\b(?:on|about)\s+(.+)$/i) || [])[1] || '';
+    only = pagesAbout(b, topic.split(/[^\p{L}\p{N}]+/u));
+    if (!only.length) only = samplePages(b, 5);
+    page = only[0];
+    scope = 'the topic the student named. If that topic is not in this book, use the pages above and put a short sentence saying so in "note"';
     title = null;
   }
   const avoid = S.sets.filter(s => s.bookId === bookId).flatMap(s => s.questions.map(q => q.q)).slice(0, 30);
-  const d = await askJson('quiz', { text: bookText(b, page, spread), page, request: text, n: Math.min(8, n + 2), kind, scope, maths: b.isMaths, avoid });
+  const d = await askJson('quiz', { text: bookText(b, page, 0, only), page, request: text, n: Math.min(8, n + 2), kind, scope, maths: b.isMaths, avoid });
   const ok = q => {
     if (!q || !q.q) return false;
     if (q.type === 'mcq') return Array.isArray(q.options) && q.options.length >= 2 && +q.answer >= 0 && +q.answer < q.options.length;
@@ -1065,6 +1076,7 @@ async function makeSet(text) {
   const notes = [];
   if (clamped) notes.push('Only 3 to 8 questions at a time');
   if (qs.length < n) notes.push(`Only ${qs.length} questions came back`);
+  if (revise) qs = [...qs.filter(q => q.type === 'mcq'), ...qs.filter(q => q.type === 'num'), ...qs.filter(q => q.type === 'open')];
   const set = addSet({ title: `${b.own ? b.title : b.subject} · ${title}${kind === 'predict' ? ' · Likely questions' : ''}`, bookId, request: text, notes, questions: qs });
   return { set, say: d.note ? String(d.note) : '' };
 }
@@ -1097,7 +1109,7 @@ function renderAssignments() {
     if (S.view === 'assignments') { renderAssignments(); $('.set', R.views.assignments)?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' }); }
   };
   const b = book();
-  const chips = ['Quiz me on this topic', b.isMaths ? '5 questions on this page' : 'Give me questions in maths', 'Quiz me on the whole chapter', 'Likely exam questions on this page'];
+  const chips = ['Revise the whole chapter', 'Quiz me on this topic', b.isMaths ? '5 questions on this page' : 'Give me questions in maths', 'Likely exam questions on this page'];
   if ([...S.hl].length) chips.push('Quiz me on my highlights');
   const cur = S.sets.find(s => s.id === S.curSet) || S.sets[0];
   const earlier = S.sets.filter(s => s !== cur);

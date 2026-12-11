@@ -83,7 +83,7 @@ Return JSON:
     const n = Math.max(3, Math.min(8, Number(b.n) || 5));
     const sys = `You set practice questions inside a study app called Margin, using only what the book below teaches. Accuracy matters more than anything: check every answer.\n\n${bookBlock(b)}\n\n${RULES}`;
     const user = `The student asked: "${clip(b.request, 300)}".
-Set ${n} questions on ${b.scope ? clip(b.scope, 300) : 'the page they have open'}. ${b.kind === 'predict' ? 'Make them likely exam questions (type "open").' : b.maths ? 'Mostly "num" questions, plus one or two "mcq".' : 'Mostly "mcq" questions, plus one "open" question last.'}
+Set ${n} questions on ${b.scope ? clip(b.scope, 300) : 'the page they have open'}. ${b.kind === 'predict' ? 'Make them likely exam questions (type "open").' : b.kind === 'revise' ? (b.maths ? 'About half "mcq" and half "num", plus one "open" word problem last.' : 'About half "mcq", the rest "open" questions worth 2 or 3 marks.') : b.maths ? 'Mostly "num" questions, plus one or two "mcq".' : 'Mostly "mcq" questions, plus one "open" question last.'}
 Return JSON: {"note":"<empty, or one short sentence if the topic asked for is not in this book>","questions":[...]}.
 Every question has every field. Fields a type does not use are "" or [] or 0.
 - mcq: "options" has 3 or 4 choices, "answer" is the index of the right one, "why" explains it.
@@ -92,6 +92,7 @@ Every question has every field. Fields a type does not use are "" or [] or 0.
 Before you answer, check every question in your reasoning:
 - mcq: substitute or test EVERY option. Exactly one option may be right; change the others until they are clearly wrong.
 - num: solve it yourself and make sure the answer is the only possible one. Avoid questions with more than one correct form (for example "the value of c" in standard form is not unique; fix a by saying "with a positive" or ask something else).
+- open word problems: solve them fully. Counts of things (pencils, people, tickets) must come out as whole numbers; if they do not, change the numbers. The "model" answer must contain the checked result.
 - Drop any question you are not sure about and write a different one.
 Write NEW questions in your own words. Do not copy the book's exercise or example questions; test the same ideas with different numbers or situations.
 "line" is the id of the line in the book that covers the idea, and must appear in the book above. Do not repeat these questions: ${clip((b.avoid || []).join(' | '), 1500) || 'none'}.`;
