@@ -222,7 +222,7 @@ function buildApp() {
       h('span', { class: 'word', text: 'Margin' }),
       S.guest ? h('span', { class: 'tag', text: 'Guest' }) : null,
       h('span', { class: 'sp' }),
-      h('span', { class: 'who', text: S.guest ? 'Not saved to an account' : (S.user.email || S.name) }),
+      h('span', { class: S.guest ? 'who guest' : 'who', text: S.guest ? 'Not saved to an account' : (S.user.email || S.name) }),
       h('button', { type: 'button', class: 'link', text: 'Log out', onclick: async () => { S.ctl?.abort(); await fb.logOut(); location.hash = ''; } }),
     ),
     h('main', { style: 'min-height:0;display:grid' }, R.views.reader, R.views.assignments, R.views.books),
@@ -408,6 +408,12 @@ function toggleLine(id, add) {
   if (add) S.sel = S.sel.includes(id) ? S.sel.filter(x => x !== id) : [...S.sel, id];
   else S.sel = S.sel.length === 1 && S.sel[0] === id ? [] : [id];
   afterSelect();
+  // the action bar takes room from the page; on a phone that can hide the line just tapped
+  if (S.sel.includes(id)) requestAnimationFrame(() => {
+    const el = R.page.querySelector(`.ln[data-id="${id}"]`);
+    const pr = R.page.getBoundingClientRect(), er = el?.getBoundingClientRect();
+    if (er && (er.bottom > pr.bottom || er.top < pr.top)) scrollToLine(id, true);
+  });
 }
 function selectLines(ids, add) {
   S.pointed = [];

@@ -68,6 +68,7 @@ select.input{appearance:none;background:var(--bg)}
 .word{font-weight:800;font-size:18px;letter-spacing:-.03em}
 .head .sp{flex:1}
 .head .who{font:400 12px var(--mono);color:var(--mute);max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:519px){.head .who.guest{display:none}} /* the Guest tag already says it; cut short it read "Not saved to an…" */
 .tabs{display:flex;justify-content:center;border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom, 0px)}
 .tabs button{background:none;border:0;border-top:2px solid transparent;color:var(--mute);min-height:48px;padding:0 18px;font-weight:600;display:flex;gap:6px;align-items:center}
 .tabs button[aria-current="page"]{border-top-color:var(--ink);color:var(--ink)}
@@ -78,9 +79,11 @@ select.input{appearance:none;background:var(--bg)}
 .reader{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;padding:12px var(--gut)}
 .desk{min-height:0;display:grid;gap:12px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
 @media (max-width:959px){
-  .reader{gap:8px;padding-block:8px}
-  .desk{gap:8px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.35fr) minmax(0,1fr)}
-  .desk.chatbig{grid-template-rows:minmax(0,1fr) minmax(0,2fr)}
+  /* On short phones the book and the tutor each keep enough room to read (the tutor's header, buttons
+     and input take ~155px). If the screen can't fit both, the reader scrolls instead of squashing them. */
+  .reader{gap:8px;padding-block:8px;grid-template-rows:auto minmax(428px,1fr)}
+  .desk{gap:8px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(190px,1.35fr) minmax(230px,1fr)}
+  .desk.chatbig{grid-template-rows:minmax(150px,1fr) minmax(270px,2fr)}
 }
 @media (min-width:960px){ .only-narrow{display:none!important} }
 
@@ -141,7 +144,8 @@ select.input{appearance:none;background:var(--bg)}
 .chat-head .sp{flex:1}
 @media (max-width:519px){.chat-head .eyebrow{display:none}}
 .log{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
-.msg{max-width:92%;border-radius:var(--r);padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;display:grid;gap:8px}
+.msg{max-width:92%;border-radius:var(--r);padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.msg .btn{white-space:normal;text-align:left}
 .msg.t{border:var(--line);align-self:flex-start}
 .msg.u{background:var(--ink);color:var(--bg);align-self:flex-end;border:var(--line)}
 .msg.u .quote{color:#3b414a}
@@ -166,7 +170,7 @@ select.input{appearance:none;background:var(--bg)}
 @media (prefers-reduced-motion:reduce){.ln.pt,.dots::after{animation:none}}
 
 /* assignments + library */
-.col-wide{max-width:760px;margin:0 auto;padding:20px var(--gut) 40px;display:grid;gap:18px}
+.col-wide{max-width:760px;margin:0 auto;padding:20px var(--gut) 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .askblock{padding:16px;display:grid;gap:12px}
 .set{padding:0}
 .set-head{padding:14px 16px;display:grid;gap:4px;border-bottom:1px solid var(--hair)}
@@ -185,7 +189,7 @@ select.input{appearance:none;background:var(--bg)}
 .model{border:1px solid var(--mute);border-radius:var(--r);padding:10px 12px;display:grid;gap:6px}
 .result{padding:20px;display:grid;gap:10px}
 .score{font:800 54px/1 var(--ui);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
-.earlier{display:grid}
+.earlier{display:grid;grid-template-columns:minmax(0,1fr)}
 .earlier .r{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hair);padding:8px 0}
 .earlier .r .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status-line{font:400 12px var(--mono);color:var(--mute)}
