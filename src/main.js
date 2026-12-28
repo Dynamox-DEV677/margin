@@ -3,6 +3,7 @@ import { BOOKS, bookText, bookFromText, samplePages, pagesAbout } from './books.
 import { askJson, askStream, errText } from './ai.js';
 import * as fb from './firebase.js';
 import { checkQuestion } from './check.js';
+import { checkWorking, equationIn } from './working.js';
 
 // ---------------------------------------------------------------- helpers
 function h(tag, props, ...kids) {
@@ -438,7 +439,7 @@ function renderAct() {
   const back = () => { const f = S.sel[0]; return () => focusLine(f); };
   const btn = (label, fn, cls = 'btn sm') => h('button', { type: 'button', class: cls, text: label, onclick: fn });
   const items = [h('span', { class: 'small', text: `${plural(S.sel.length, 'line')} selected` })];
-  if (first.q && b.isMaths) items.push(btn('Solve step by step', () => { const id = S.sel[0]; clearSel(); solve(id); toChat(); }, 'btn fill sm'), btn('Hint', () => { const id = S.sel[0]; clearSel(); solve(id, true); toChat(); }));
+  if (first.q && b.isMaths) items.push(btn('Solve step by step', () => { const id = S.sel[0]; clearSel(); solve(id); toChat(); }, 'btn fill sm'), btn('Hint', () => { const id = S.sel[0]; clearSel(); solve(id, true); toChat(); }), btn('Check my working', () => { const id = S.sel[0]; clearSel(); setChatBig(true); student('', [id]); workPad(id); }));
   else if (first.q) items.push(btn('Help me answer', () => { const id = S.sel[0]; clearSel(); helpAnswer(id); toChat(); }, 'btn fill sm'));
   else if (first.ex) items.push(btn('Walk through this example', () => { const ex = first.ex; clearSel(); walk(ex); toChat(); }, 'btn fill sm'), btn(b.isMaths ? 'Explain in chat' : 'Explain', () => b.isMaths ? (explainInChat([...S.sel]), clearSel(), toChat()) : explainInline()));
   else if (b.isMaths) items.push(btn('Explain in chat', () => { explainInChat([...S.sel]); clearSel(); toChat(); }, 'btn fill sm'));
@@ -664,6 +665,7 @@ function greet() {
 function chipList() {
   const b = book();
   const list = ['Teach me this page', b.isMaths ? 'Show a worked example' : 'Show a book example', b.isMaths ? 'Give me questions in maths' : 'Quiz me on this topic', 'Likely exam questions'];
+  if (b.isMaths) list.splice(1, 0, 'Check my working');
   if ([...S.hl].some(k => k.startsWith(S.bookId + ':'))) list.push('Quiz me on my highlights');
   return list;
 }
@@ -692,6 +694,9 @@ async function send(text) {
   const ctx = S.ctxLine && S.ctxLine.bookId === S.bookId ? S.ctxLine.id : null;
   detachCtx();
   setChatBig(true);
+
+  // 0. the student wants their own working checked
+  if (/^\s*(?:please\s+)?check my (?:working|work|steps|maths?)\s*[.?!]*\s*$/i.test(text)) { student(text); return workPad(ctx); }
 
   // 1. a check is waiting for an answer
   if (S.expect && !ctx && handleAnswer(text)) return;
@@ -924,7 +929,7 @@ async function solve(id, hintFirst) {
   gate.push(s1, hb);
   fill(wait1, p('Try the first move yourself. If you get stuck, take a hint or I’ll go one step at a time.'),
     p(num != null ? 'Type your answer below when you have it.' : 'Work it out, then show the steps to compare.', 'mute'),
-    h('div', { class: 'row' }, s1, hb, like ? lbtn('Similar example', similar) : null));
+    h('div', { class: 'row' }, s1, hb, lbtn('Check my working', () => workPad(id)), like ? lbtn('Similar example', similar) : null));
   if (hintFirst) { hb.disabled = true; hint(); }
   if (num != null) S.expect = { type: 'num', solve: true, answer: num, done: right => {
     if (right) {
@@ -934,6 +939,47 @@ async function solve(id, hintFirst) {
       tutor(p('Not yet. Take a hint, or go step by step.'), h('div', { class: 'row' }, started ? null : (() => { const b1 = fbtn('Show step 1', () => step(0, chain), 'btn sm'); gate.push(b1); return b1; })(), hintUsed ? null : fbtn('Hint', hint)));
     }
   } };
+}
+
+// ---- the student's own working, checked line by line in code (src/working.js). No AI unless they ask for more.
+const MARKS = { start: ['Start', 'tag'], ok: ['✓ Right', 'tag fill'], wrong: ['✕ Slip', 'tag dash'], partial: ['Not all of it', 'tag dash'], carried: ['Carried on', 'tag'], unsure: ['Not checked', 'tag'], note: ['Words', 'tag'] };
+function workPad(id) {
+  const b = book(), given = id ? equationIn(b.lines[id].t) : '';
+  const ta = h('textarea', { class: 'input mono', rows: 5, maxlength: 2000, autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your working, one step on each line', placeholder: '2x + 3 = 11\n2x = 8\nx = 4', value: given ? given + '\n' : '' });
+  const sum = h('p', { style: 'margin:0', role: 'status', hidden: true });
+  const list = h('ol', { class: 'steps', hidden: true });
+  const check = () => {
+    const lines = checkWorking(ta.value), n = k => lines.filter(r => r.mark === k).length, slips = n('wrong') + n('partial'), good = n('ok') + n('carried');
+    sum.hidden = false;
+    list.hidden = !lines.length;
+    sum.textContent = !lines.length ? 'Write your first line, then the next step under it.'
+      : slips ? `${plural(slips, 'line')} to look at again.`
+      : n('unsure') ? `${good ? 'The steps I could read are right. ' : ''}${plural(n('unsure'), 'line')} I could not check.`
+      : good ? `Every step is right.${given ? '' : ' I can’t tell if your first line matches the question, so check that yourself.'}`
+      : 'Now write the next step under it.';
+    list.replaceChildren(...lines.map((r, i) => {
+      const [label, cls] = MARKS[r.mark], bad = r.mark === 'wrong' || r.mark === 'partial';
+      const fix = h('p', { class: 'mono step-d', style: 'margin:0', hidden: true, text: r.fix });
+      return h('li', { class: bad ? 'bad' : null }, h('div', { class: 'row' }, h('span', { class: cls, text: label }), h('span', { class: 'mono', text: r.src })),
+        r.msg ? p(r.msg, bad ? null : 'mute') : null, fix,
+        bad ? h('div', { class: 'row' },
+          r.fix ? h('button', { type: 'button', class: 'btn sm', text: 'Show the right line', onclick: e => { fix.hidden = false; e.currentTarget.remove(); } }) : null,
+          lbtn('Explain with AI', () => explainSlip(lines[i - 1]?.src, r, id), 'btn quiet sm')) : null);
+    }));
+    R.log.scrollTop += sum.getBoundingClientRect().top - R.log.getBoundingClientRect().top - 12;   // start at the result, so the first slip is seen first
+  };
+  ta.oninput = () => { if (!sum.hidden) sum.textContent = 'You changed your working. Check it again.'; };
+  ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); check(); } };
+  post(h('div', { class: 'msg t pad' }, p('Your working', 'eyebrow'),
+    p(given ? 'I’ve put the equation on the first line. Write each step on a new line under it.' : 'Put the equation on the first line, then each step on a new line. Leave an empty line before a new question.', 'mute'),
+    ta, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn fill sm', text: 'Check my steps', onclick: check }), h('span', { class: 'small', text: 'Checked by maths, not AI' })), sum, list));
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function explainSlip(before, r, id) {
+  if (S.busy) { tutor(p('One answer at a time. Ask again when this one finishes.')); return; }
+  student(`Explain this step: ${r.src}`);
+  live(`I was solving an equation.${before ? ` My line was: ${before}.` : ''} Then I wrote: ${r.src}. A checker says: ${r.msg}${r.fix ? ` The right line is: ${r.fix}.` : ''} Explain my mistake in two or three short sentences, with one small example using different numbers. Do not solve the whole question.`, id);
 }
 
 function helpAnswer(id) {
