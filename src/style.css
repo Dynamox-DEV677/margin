@@ -153,6 +153,12 @@ select.input{appearance:none;background:var(--bg)}
 .msg.div{align-self:stretch;max-width:none;border:0;border-top:1px solid var(--hair);border-radius:0;padding:8px 0 0;font:500 11px var(--mono);letter-spacing:.12em;color:var(--mute);text-align:center}
 .msg .row{white-space:normal}
 .step-d{font-weight:600}
+.msg.pad{width:92%}
+.pad textarea{min-height:128px;font-size:16px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.steps li{display:grid;gap:6px;border-top:1px solid var(--hair);padding-top:8px}
+.steps li.bad{border-top:2px dashed var(--ink)}
+.steps .mono{min-width:0;overflow-wrap:anywhere}
 .big-ans{font-size:20px;font-weight:600}
 .dots::after{content:"…";animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.3}}
